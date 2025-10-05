@@ -1,0 +1,147 @@
+const express = require('express');
+const mongoose = require('mongoose');
+const bodyParser = require('body-parser');
+
+const app = express();
+const port = 3000;
+
+app.use(bodyParser.json());
+
+const mongoURI = 'mongodb://localhost:27017/ecommercedb';
+
+mongoose.connect(mongoURI, {
+    useNewUrlParser: true,
+    useUnifiedTopology: true
+}).then(() => {
+    console.log('Successfully connected to MongoDB.');
+    seedDatabase();
+}).catch(err => {
+    console.error('Database connection error:', err);
+    process.exit(1);
+});
+
+const VariantSchema = new mongoose.Schema({
+    color: { type: String, required: true, trim: true },
+    size: { type: String, required: true, trim: true },
+    stock: { type: Number, required: true, min: 0, default: 0 }
+});
+
+const ProductSchema = new mongoose.Schema({
+    name: { type: String, required: true, trim: true, unique: true },
+    price: { type: Number, required: true, min: 0 },
+    category: { type: String, required: true, trim: true },
+    variants: [VariantSchema]
+}, {
+    timestamps: true
+});
+
+const Product = mongoose.model('Product', ProductSchema);
+
+async function seedDatabase() {
+    try {
+        const productCount = await Product.countDocuments();
+        if (productCount > 0) {
+            console.log('Database already contains data. Seeding skipped.');
+            return;
+        }
+
+        console.log('Database is empty. Seeding with sample products...');
+        const sampleProducts = [
+            {
+                name: "Running Shoes",
+                price: 120,
+                category: "Footwear",
+                variants: [
+                    { color: "Red", size: "M", stock: 10 },
+                    { color: "Blue", size: "L", stock: 5 }
+                ]
+            },
+            {
+                name: "Winter Jacket",
+                price: 200,
+                category: "Apparel",
+                variants: [
+                    { color: "Black", size: "S", stock: 8 },
+                    { color: "Gray", size: "M", stock: 12 }
+                ]
+            },
+            {
+                name: "Smartphone",
+                price: 699,
+                category: "Electronics",
+                variants: [
+                    { color: "Black", size: "256GB", stock: 15 },
+                    { color: "White", size: "512GB", stock: 7 }
+                ]
+            },
+             {
+                name: "Graphic T-Shirt",
+                price: 25.50,
+                category: "Apparel",
+                variants: [
+                    { color: "White", size: "L", stock: 20 },
+                    { color: "Black", size: "L", stock: 18 }
+                ]
+            }
+        ];
+
+        await Product.insertMany(sampleProducts);
+        console.log('Database seeded successfully!');
+    } catch (error) {
+        console.error('Error seeding the database:', error);
+    }
+}
+
+app.get('/', (req, res) => {
+    res.send('E-commerce Catalog API is running. Use /products to see the data.');
+});
+
+app.get('/products', async (req, res) => {
+    try {
+        const products = await Product.find();
+        res.status(200).json(products);
+    } catch (error) {
+        res.status(500).json({ message: "Error fetching all products.", error: error.message });
+    }
+});
+
+app.get('/products/category/:categoryName', async (req, res) => {
+    try {
+        const { categoryName } = req.params;
+        const products = await Product.find({ category: categoryName });
+        if (products.length === 0) {
+            return res.status(404).json({ message: `No products found for category: ${categoryName}` });
+        }
+        res.status(200).json(products);
+    } catch (error) {
+        res.status(500).json({ message: "Error fetching products by category.", error: error.message });
+    }
+});
+
+app.get('/products/by-color/:color', async (req, res) => {
+    try {
+        const { color } = req.params;
+        const products = await Product.find({ 'variants.color': color });
+        if (products.length === 0) {
+            return res.status(404).json({ message: `No products found with color: ${color}` });
+        }
+        res.status(200).json(products);
+    } catch (error) {
+        res.status(500).json({ message: "Error fetching products by color.", error: error.message });
+    }
+});
+
+app.post('/products', async (req, res) => {
+    try {
+        const product = new Product(req.body);
+        const savedProduct = await product.save();
+        res.status(201).json(savedProduct);
+    } catch (error) {
+        res.status(400).json({ message: "Error creating product.", error: error.message });
+    }
+});
+
+app.listen(port, () => {
+    console.log(`Server is up and running on http://localhost:${port}`);
+});
+
